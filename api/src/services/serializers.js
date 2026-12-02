@@ -20,6 +20,7 @@ export function farmerView(farmer, farm) {
     programmeRequested: f.programmeRequested,
     consent: f.consent,
     consentStatus: f.consentStatus ?? 'valid',
+    pendingCorrection: f.pendingCorrection?.requestedAt ? { name: f.pendingCorrection.name ?? null, state: f.pendingCorrection.state ?? null, lga: f.pendingCorrection.lga ?? null, requestedAt: f.pendingCorrection.requestedAt } : null,
     createdAt: f.createdAt, updatedAt: f.updatedAt,
     farm: m && {
       crop: m.crop,

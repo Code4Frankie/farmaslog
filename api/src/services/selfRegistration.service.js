@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { Farmer } from '../models/Farmer.js';
 import { registerFarmer } from './farmer.service.js';
+import { env } from '../config/env.js';
 import { requirePhoneProof } from './otp.service.js';
 
 const DAY = 24 * 3600_000;
@@ -30,6 +31,8 @@ export async function submitSelfRegistration(input, ctx) {
     inclusion: input.inclusion,
     consent: { ...input.consent, method: 'self_checkbox', purpose: 'Farmer and farm verification' },
     source: 'self_registration', sourceChannel: 'web_form', sourceRef: `self:${reference}`,
+    // In OTP test mode nobody proved they own the phone, so the record is test data and partners see it flagged as synthetic.
+    isSynthetic: env.otp.mode === 'test',
     farm: {
       crop: input.crop, reportedAreaHa: input.reportedAreaHa,
       location: input.location ? { ...input.location, source: 'farmer_pin' } : undefined,

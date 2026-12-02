@@ -58,6 +58,10 @@ export const env = {
     verifyUrl: process.env.TURNSTILE_VERIFY_URL || 'https://challenges.cloudflare.com/turnstile/v0/siteverify',
   },
   otp: {
+    // 'live' sends a real text message. 'test' sends nothing and accepts one fixed code, so the flow can be tried without an SMS
+    // provider. Records registered while in test mode are marked as test data. In production it also needs ALLOW_TEST_OTP=true.
+    mode: (process.env.OTP_MODE || 'live').toLowerCase() === 'test' ? 'test' : 'live',
+    testCode: process.env.OTP_TEST_CODE || '123456',
     ttlMinutes: Number(process.env.OTP_TTL_MINUTES || 10),
     maxAttempts: Number(process.env.OTP_MAX_ATTEMPTS || 5),
     maxSendsPerHour: Number(process.env.OTP_MAX_SENDS_PER_HOUR || 3),
@@ -68,4 +72,8 @@ export const env = {
   areaTolerance: Number(process.env.AREA_DISCREPANCY_TOLERANCE || 0.3),
 };
 
+if (env.otp.mode === 'test') {
+  if (!/^\d{6}$/.test(env.otp.testCode)) throw new Error('OTP_TEST_CODE must be exactly 6 digits');
+  if (isProd && !bool(process.env.ALLOW_TEST_OTP, false)) throw new Error('OTP_MODE=test in production also needs ALLOW_TEST_OTP=true. Never use it on the real service: anyone could register with the fixed code.');
+}
 if (isProd && env.jwtSecret.length < 32) throw new Error('JWT_SECRET must be at least 32 characters in production');

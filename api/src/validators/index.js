@@ -122,6 +122,25 @@ export const publicRegistrationSchema = Joi.object({
   photo: notCollected('Photos'), photos: notCollected('Photos'),
 });
 
+// A farmer looks at or corrects their own record. Every call carries the phone and the phoneProof from a code sent for purpose 'access'.
+const proofBody = { phone: Joi.string().trim().max(25).required(), phoneProof: Joi.string().max(2000).required() };
+export const myRecordsSchema = Joi.object(proofBody);
+export const myCorrectionSchema = Joi.object({
+  ...proofBody,
+  name: Joi.string().trim().min(2).max(120),
+  state: Joi.string().trim().max(60),
+  lga: Joi.string().trim().max(60),
+  ward: Joi.string().trim().max(80).allow(''),
+  community: Joi.string().trim().max(80).allow(''),
+  crop: Joi.string().trim().max(80),
+  reportedAreaHa: Joi.number().positive().max(100000),
+  inclusion: inclusionSchema,
+  location: Joi.object({ lat: location.extract('lat'), lng: location.extract('lng'), accuracyMeters: Joi.number().min(0).max(100000) }),
+  bvn: notCollected('BVN'), nin: notCollected('NIN'), dob: notCollected('Date of birth'), dateOfBirth: notCollected('Date of birth'),
+  photo: notCollected('Photos'), photos: notCollected('Photos'),
+}).or('name', 'state', 'lga', 'ward', 'community', 'crop', 'reportedAreaHa', 'inclusion', 'location');
+export const myConsentWithdrawalSchema = Joi.object({ ...proofBody, reason: Joi.string().trim().max(300).allow('') });
+
 export const agentVisitsSchema = Joi.object({
   scope: Joi.string().valid('mine', 'area', 'all').default('all'),
   page: Joi.number().integer().min(1).default(1),
@@ -194,6 +213,7 @@ export const listFarmersSchema = Joi.object({
   state: Joi.string().trim().max(60), lga: Joi.string().trim().max(60), ward: Joi.string().trim().max(80),
   status: Joi.string().valid(...FARMER_STATUS),
   consentStatus: Joi.string().valid(...CONSENT_STATUSES),
+  pendingCorrection: Joi.boolean(),
   phone: Joi.string().trim().max(25),
   page: Joi.number().integer().min(1).default(1),
   limit: Joi.number().integer().min(1).max(100).default(25),

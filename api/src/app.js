@@ -45,7 +45,7 @@ export function createApp() {
   app.use(express.json({ limit: '100kb' }));
   app.use(globalLimiter);
 
-  app.get('/health', (_req, res) => res.json({ status: 'ok' }));
+  app.get('/health', (_req, res) => res.json({ status: 'ok', ...(env.otp.mode === 'test' ? { otpMode: 'test' } : {}) }));
   app.get('/ready', (_req, res) => (mongoose.connection.readyState === 1 ? res.json({ status: 'ready' }) : res.status(503).json({ status: 'not_ready' })));
 
   app.use('/v1/auth', authRoutes);

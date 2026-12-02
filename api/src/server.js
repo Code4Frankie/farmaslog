@@ -14,6 +14,7 @@ await migratePhoneIndex().then((d) => d && logger.info('phone_index_dropped')).c
 await migrateConsent().then((n) => n && logger.info('consent_migration', { flagged: n })).catch((e) => logger.error('consent_migration_failed', { message: e.message }));
 await loadSettings().catch((e) => logger.error('settings_load_failed', { message: e.message }));
 await loadConsentTexts().catch((e) => logger.error('consent_texts_load_failed', { message: e.message }));
+if (env.otp.mode === 'test') logger.warn('otp_test_mode_on', { note: 'No text messages are sent and one fixed code works. Do not use with real farmers.' });
 const server = createApp().listen(env.port, () => logger.info('farmaslog_api_listening', { port: env.port, env: env.nodeEnv }));
 
 async function shutdown(signal) {

@@ -45,6 +45,10 @@ body.in-app .menu-btn { display: none; }
 .tile strong { font-size: 1.8rem; color: var(--paddy-dark); line-height: 1.1; }
 .tile span { font-size: .9rem; color: var(--muted); }
 .tile.warn { border-color: var(--amber); background: var(--butter); }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: .5rem 0 1rem; }
+.facts dt { color: var(--muted); font-size: .9rem; }
+.facts dd { margin: 0; font-weight: 600; }
+@media (max-width: 30rem) { .facts { grid-template-columns: 1fr; gap: 0; } .facts dd { margin-bottom: .5rem; } }
 .progress { list-style: none; display: flex; flex-wrap: wrap; gap: .4rem; padding: 0; margin: 0 0 1rem; counter-reset: s; }
 .progress li { counter-increment: s; font-size: .85rem; padding: .3rem .7rem; border-radius: 999px; background: var(--haze); color: var(--muted); border: 1.5px solid var(--line); }
 .progress li::before { content: counter(s) ". "; font-weight: 700; }

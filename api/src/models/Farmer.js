@@ -45,6 +45,8 @@ const farmerSchema = new Schema(
       mediaStorage: Boolean,
       textHash: String, // sha256 of the exact text shown (placeholders filled)
     },
+    // A farmer corrected their name or area themselves while the record is approved. Nothing changes until a data manager approves it.
+    pendingCorrection: { name: String, state: String, lga: String, requestedAt: Date, _id: false },
     consentStatus: { type: String, enum: CONSENT_STATUSES, default: 'valid' },
     consentWithdrawnAt: Date,
     consentWithdrawnBy: { type: Schema.Types.ObjectId, ref: 'User' },

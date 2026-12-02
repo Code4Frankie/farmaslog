@@ -35,6 +35,19 @@ Farmers prove they control a phone number with a 6-digit code sent by text messa
 3. Leave `TERMII_CHANNEL=dnd`. The `generic` channel is cheaper but is blocked for numbers on Nigeria's Do-Not-Disturb list.
 4. Without `TERMII_API_KEY` the API answers `503 SMS_UNAVAILABLE` in production. Nothing is recorded and no code is sent.
 
+### Farmers correcting their own record
+Farmers open **Your record** on the website, verify their phone and can fix their details or withdraw consent. Name, state and LGA changes on an approved record are held until a data manager approves them: in the dashboard open Farmers, set Corrections to "Waiting for approval", then press Approve correction or Turn down. Everything else a farmer changes applies at once and is in the audit log. Farmers who only have a contact person (no phone of their own) cannot use this page; a data manager corrects those records. A shared phone shows every record on that number to whoever holds the phone.
+
+### Test mode for one-time codes
+For a demo or test deployment with no SMS provider yet, set `OTP_MODE=test` (and, because Render runs with `NODE_ENV=production`, also `ALLOW_TEST_OTP=true`).
+- No text message is sent. The fixed code `123456` works (change it with `OTP_TEST_CODE`, six digits). The farmer form shows "Test mode: use the code 123456".
+- Everything else is unchanged: codes still expire, tries are limited, a code works once, and a phone proof is still required to register.
+- Farmers who register in test mode are flagged as test data (`isSynthetic`), and partners see `synthetic: true` on their results. Nobody proved they own the phone, so do not treat these as real records.
+- `GET /health` shows `"otpMode": "test"` while it is on, and the API logs a warning at start-up. Audit entries for codes carry `mode: test`.
+- In test mode "Your record" only opens test records, never real farmers.
+- Switch back by deleting `OTP_MODE` and `ALLOW_TEST_OTP` (or setting `OTP_MODE=live`) and redeploying. Delete the test records before real use.
+- Never leave test mode on the live service: anyone who knows the code could register with any phone number.
+
 **Cloudflare Turnstile (captcha)**
 1. In Cloudflare, Turnstile, add a widget for `farmaslog.vercel.app` (and your own domain later). Copy the secret key into `TURNSTILE_SECRET` on Render. The site key goes into the web page in Phase 5.
 2. In production captcha is required. If `TURNSTILE_SECRET` is missing the API fails closed (`503 CAPTCHA_UNAVAILABLE`) rather than letting bots through. `CAPTCHA_REQUIRED=false` is for staging only.

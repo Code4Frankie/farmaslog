@@ -16,6 +16,10 @@ const phoneRef = (phone) => lookupHash('otp-phone', phone);
 const codeHash = (ref, purpose, code) => crypto.createHmac('sha256', env.lookupHmacSecret).update(`otp:${ref}:${purpose}:${code}`).digest('hex');
 const same = (a, b) => { const x = Buffer.from(a || ''); const y = Buffer.from(b || ''); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 
+const testMode = () => env.otp.mode === 'test';
+// Shown to the person trying the form, only when the deployment is in test mode. It says nothing about the phone number.
+const testInfo = () => (testMode() ? { testMode: true, testHint: `Test mode: no text message is sent. Use the code ${env.otp.testCode}.` } : {});
+
 function messageFor(code) {
   return `FarmasLog code: ${code}. It works for ${env.otp.ttlMinutes} minutes. Do not share it with anyone.`;
 }
@@ -23,7 +27,7 @@ function messageFor(code) {
 /**
  * Send a one-time code to a Nigerian mobile number. It works the same whether or not the number is on FarmasLog, and
  * limits (cooldown, sends per hour) are applied silently, so the caller can never learn anything about the number.
- * Returns only { resendAfterSeconds }.
+ * Returns only { resendAfterSeconds } (plus testMode and testHint when the deployment is in test mode).
  */
 export async function requestOtp({ phone, purpose }, ctx) {
   const e164 = normalizeNigerianPhone(phone);
@@ -37,13 +41,13 @@ export async function requestOtp({ phone, purpose }, ctx) {
   const coolingDown = row?.lastSentAt && now - row.lastSentAt.getTime() < resendSeconds * 1000;
   if (coolingDown || (row && row.sendCount >= maxSendsPerHour)) {
     await writeAudit(ctx, { action: 'otp.request_limited', entityType: 'Otp', changes: { purpose, phoneRef: ref.slice(0, 12) } });
-    return { resendAfterSeconds: resendSeconds };
+    return { resendAfterSeconds: resendSeconds, ...testInfo() };
   }
 
-  const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+  const code = testMode() ? env.otp.testCode : String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
   const windowStartedAt = row?.windowStartedAt ?? new Date(now);
   // Send first: if the provider fails, nothing is recorded, so the person can try again at once.
-  await sendSms(e164, messageFor(code));
+  if (!testMode()) await sendSms(e164, messageFor(code));
   await Otp.findOneAndUpdate(
     { phoneHash: ref, purpose },
     {
@@ -52,8 +56,8 @@ export async function requestOtp({ phone, purpose }, ctx) {
     },
     { upsert: true },
   );
-  await writeAudit(ctx, { action: 'otp.requested', entityType: 'Otp', changes: { purpose, phoneRef: ref.slice(0, 12) } });
-  return { resendAfterSeconds: resendSeconds };
+  await writeAudit(ctx, { action: 'otp.requested', entityType: 'Otp', changes: { purpose, phoneRef: ref.slice(0, 12), ...(testMode() ? { mode: 'test' } : {}) } });
+  return { resendAfterSeconds: resendSeconds, ...testInfo() };
 }
 
 /**
@@ -76,7 +80,7 @@ export async function verifyOtp({ phone, purpose, code }, ctx) {
   // Burn the code atomically so two simultaneous checks cannot both succeed.
   const burned = await Otp.findOneAndUpdate({ _id: row._id, codeHash: row.codeHash }, { $unset: { codeHash: 1, codeExpiresAt: 1 } });
   if (!burned) throw fail();
-  await writeAudit(ctx, { action: 'otp.verified', entityType: 'Otp', changes: { purpose, phoneRef: ref.slice(0, 12) } });
+  await writeAudit(ctx, { action: 'otp.verified', entityType: 'Otp', changes: { purpose, phoneRef: ref.slice(0, 12), ...(testMode() ? { mode: 'test' } : {}) } });
   const expiresIn = env.otp.proofMinutes * 60;
   const proof = jwt.sign({ typ: 'phone_proof', purpose, ph: ref }, env.jwtSecret, { algorithm: 'HS256', audience: AUDIENCE, expiresIn });
   return { proof, expiresInSeconds: expiresIn };

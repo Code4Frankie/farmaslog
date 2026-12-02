@@ -74,7 +74,7 @@ export const openapi = {
         tags: ['Public (farmers)'], summary: 'Send a one-time code by SMS (no sign-in, rate limited)',
         description: 'Sends a 6-digit code to a Nigerian mobile number. For any valid number the answer is the same `202`, whether or not the number is on FarmasLog, and the cooldown (30 s) and hourly limit (3 sends) are applied silently, so the response never reveals anything about the number. Needs a Cloudflare Turnstile `captchaToken` when captcha is required (production). Never cached.',
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['phone', 'purpose'], properties: { phone: { type: 'string' }, purpose: { type: 'string', enum: ['register', 'access'] }, captchaToken: { type: 'string' } } } } } },
-        responses: { 202: { description: '`{ status: "sent_if_valid", resendAfterSeconds }`' }, 400: err('Invalid phone, or the security check failed'), 429: err('Too many requests from this address'), 503: err('SMS or security check unavailable (nothing was recorded; retry)') },
+        responses: { 202: { description: '`{ status: "sent_if_valid", resendAfterSeconds }`. When the deployment is in OTP test mode (`OTP_MODE=test`) the answer also has `testMode: true` and a `testHint`; no text message is sent and one fixed code works. Records made that way are flagged synthetic.' }, 400: err('Invalid phone, or the security check failed'), 429: err('Too many requests from this address'), 503: err('SMS or security check unavailable (nothing was recorded; retry)') },
       },
     },
     '/v1/public/otp/verify': {
@@ -96,6 +96,41 @@ export const openapi = {
           consent: { type: 'object', required: ['given', 'wordingVersion', 'partnerSharing'], properties: { given: { type: 'boolean', enum: [true] }, wordingVersion: { type: 'string', example: 'consent-v1-draft' }, language: { type: 'string' }, partnerSharing: { type: 'boolean' }, mediaStorage: { type: 'boolean' } } },
         } } } } },
         responses: { 202: { description: '`{ status: "received", reference }`' }, 400: err('Validation failed, or a field that is not collected was sent'), 403: err('PHONE_NOT_VERIFIED'), 429: err('Too many requests from this address') },
+      },
+    },
+    '/v1/public/my-records': {
+      post: {
+        tags: ['Public (farmers)'], summary: 'A farmer sees their own records (needs a phoneProof for purpose "access")',
+        description: 'Get the `phoneProof` by asking for a code with `purpose: "access"` and checking it. Returns the records registered on that phone (up to 20; a shared phone shows each farmer): what the farmer gave us, where it stands (`status`), whether a field visit confirmed the farm, consent, and any `pendingCorrection`. Never internal notes, evidence reasons, satellite results, reviewer or exact coordinates. A phone with no record gets `{ records: [] }` (the caller has already proved they own the number). A proof made for `register` is refused. Records that only have a contact person cannot be reached this way. In OTP test mode only test (synthetic) records are returned. POST so the proof is never in a URL. Rate limited.',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['phone', 'phoneProof'], properties: { phone: { type: 'string' }, phoneProof: { type: 'string' } } } } } },
+        responses: { 200: { description: '`{ records: [{ id, farmaslogId, name, state, lga, ward, community, crop, reportedAreaHa, inclusion, locationShared, status, confirmedInField, consent, pendingCorrection, canEdit }] }`' }, 403: err('PHONE_NOT_VERIFIED'), 429: err('Too many requests') },
+      },
+    },
+    '/v1/public/my-records/{id}': {
+      patch: {
+        tags: ['Public (farmers)'], summary: 'A farmer corrects their own record',
+        description: 'Needs the phone and `phoneProof` (purpose "access") plus at least one of `name`, `state`, `lga`, `ward`, `community`, `crop`, `reportedAreaHa`, `inclusion`, `location`. Before the record is approved every change applies at once. After approval, `name`, `state` and `lga` are held as a `pendingCorrection` until a data manager approves it (`POST /v1/farmers/{id}/correction-review`); everything else applies at once. A new farm location (stored as a farmer pin) or size undoes an earlier field confirmation, as when staff change it; a farmer can never make a record "verified". The phone number cannot be changed here. BVN, NIN, date of birth and photos are refused (`400`). A rejected record or one with withdrawn consent returns `409`. A record that is not on this phone returns the same `404 RECORD_NOT_FOUND` as one that does not exist. Audited without personal values.',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['phone', 'phoneProof'], properties: { phone: { type: 'string' }, phoneProof: { type: 'string' }, name: { type: 'string' }, state: { type: 'string' }, lga: { type: 'string' }, ward: { type: 'string' }, community: { type: 'string' }, crop: { type: 'string' }, reportedAreaHa: { type: 'number' }, inclusion: { $ref: '#/components/schemas/Inclusion' }, location: { type: 'object', properties: { lat: { type: 'number' }, lng: { type: 'number' }, accuracyMeters: { type: 'number' } } } } } } } },
+        responses: { 200: { description: '`{ record, applied: [field], awaitingApproval: [field] }`' }, 400: err('Validation failed, or a field that is not collected was sent'), 403: err('PHONE_NOT_VERIFIED'), 404: err('RECORD_NOT_FOUND'), 409: err('INVALID_STATE or CONSENT_WITHDRAWN') },
+      },
+    },
+    '/v1/public/my-records/{id}/consent-withdrawal': {
+      post: {
+        tags: ['Public (farmers)'], summary: 'A farmer withdraws their own consent',
+        description: 'Needs the phone and `phoneProof` (purpose "access"). The record stops appearing to partners straight away. `reason` is optional free text and is not written to the audit log. A second withdrawal returns `409 ALREADY_WITHDRAWN`.',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['phone', 'phoneProof'], properties: { phone: { type: 'string' }, phoneProof: { type: 'string' }, reason: { type: 'string' } } } } } },
+        responses: { 200: { description: '`{ record }`' }, 403: err('PHONE_NOT_VERIFIED'), 404: err('RECORD_NOT_FOUND'), 409: err('ALREADY_WITHDRAWN') },
+      },
+    },
+    '/v1/farmers/{id}/correction-review': {
+      post: {
+        tags: ['Farmers'], summary: 'Approve or reject a correction a farmer made (data manager / super admin)', security: bearerJwt,
+        description: 'A farmer corrected their name or area themselves on an approved record. Nothing changes until this is approved. Approving is refused (`409 DUPLICATE_PHONE`) if another active record would then have the same name, LGA and phone. `GET /v1/farmers?pendingCorrection=true` lists the waiting ones; each farmer row shows `pendingCorrection`.',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['decision'], properties: { decision: { type: 'string', enum: ['approve', 'reject'] } } } } } },
+        responses: { 200: { description: 'The farmer record' }, 409: err('NO_PENDING_CORRECTION, or DUPLICATE_PHONE') },
       },
     },
     '/v1/reference/consent': {

@@ -16,7 +16,7 @@ import { validate } from '../middleware/validate.js';
 import { auditCtx, writeAudit } from '../services/audit.service.js';
 import { agentScope } from '../services/agent.service.js';
 import { syncOfflineRegistrations } from '../services/sync.service.js';
-import { registerFarmer, updateFarmer, reviewFarmer, recordFieldVerification } from '../services/farmer.service.js';
+import { registerFarmer, updateFarmer, reviewFarmer, reviewCorrection, recordFieldVerification } from '../services/farmer.service.js';
 import { withdrawConsent, recordReconsent } from '../services/consent.service.js';
 import { queueEnrichment } from '../services/enrichment/enrichment.service.js';
 import { farmerView } from '../services/serializers.js';
@@ -73,6 +73,7 @@ router.get('/', validate(listFarmersSchema, 'query'), asyncHandler(async (req, r
   const { page, limit, phone, ...f } = req.query;
   const filter = { ...scopeFor(req.user) };
   for (const k of ['state', 'lga', 'ward', 'status', 'consentStatus']) if (f[k]) filter[k] = f[k];
+  if (f.pendingCorrection) filter['pendingCorrection.requestedAt'] = { $exists: true };
   if (phone) {
     const p = normalizeNigerianPhone(phone);
     if (!p) throw new AppError(400, 'INVALID_PHONE', 'phone must be a valid Nigerian mobile number.');
@@ -98,6 +99,12 @@ router.patch('/:id', authorize(SUPER_ADMIN, DATA_MANAGER), validate(patchFarmerS
 
 router.post('/:id/review', authorize(SUPER_ADMIN, DATA_MANAGER), validate(reviewSchema), asyncHandler(async (req, res) => {
   const farmer = await reviewFarmer(req.farmer, req.body, auditCtx(req));
+  res.json(farmerView(farmer, await Farm.findOne({ farmerId: farmer._id })));
+}));
+
+// A farmer corrected their name or area themselves (see /v1/public/my-records). It only takes effect once approved here.
+router.post('/:id/correction-review', authorize(SUPER_ADMIN, DATA_MANAGER), validate(reviewSchema), asyncHandler(async (req, res) => {
+  const farmer = await reviewCorrection(req.farmer, req.body, auditCtx(req));
   res.json(farmerView(farmer, await Farm.findOne({ farmerId: farmer._id })));
 }));
 

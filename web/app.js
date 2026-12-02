@@ -328,14 +328,15 @@ function consentWidget({ self = false } = {}) {
   const render = () => {
     if (!data) return;
     const script = h('div', { class: 'consent-script' }, h('p', {}, h('strong', {}, 'Read aloud: '), data.readAloud), h('p', { class: 'help' }, data.agentNote));
-    body.replaceChildren(
+    // replaceChildren would print the word "null" for a skipped part, so those are dropped first.
+    body.replaceChildren(...[
       data.needsTranslation ? note(`The ${LANG_NAMES[data.language]} text has not been reviewed yet, so the English text is shown. Read it out in ${LANG_NAMES[data.language]} only if you can do so faithfully.`, 'info') : null,
       data.incomplete ? note(`This consent text is incomplete: ${data.missingPlaceholders.map((k) => PLACEHOLDER_LABELS[k] || k).join(', ')} not set yet. Do not use it with real farmers until the operator fills these in.`) : null,
       h('h3', {}, data.title),
       ...data.sections.map((s) => h('p', {}, h('strong', {}, s.heading), ' ', s.body)),
       self ? null : h('div', { class: 'btns' }, h('button', { type: 'button', class: 'secondary', onclick: () => { showScript = !showScript; render(); } }, showScript ? 'Hide read-aloud script' : 'Show read-aloud script')),
       showScript && !self ? script : null,
-      h('p', {}, h('strong', {}, data.agreementsIntro)));
+      h('p', {}, h('strong', {}, data.agreementsIntro))].filter(Boolean));
   };
   const load = async () => {
     try { data = await call(`/v1/reference/consent?lang=${lang.value}`); lsSet(`fl_consent_${lang.value}`, data); render(); }
@@ -364,15 +365,16 @@ SCREENS.farmers = async (el) => {
   const canVerify = ['super_admin', 'data_manager', 'field_agent'].includes(user.role);
   const status = h('select', { id: 'f-status' }, [['', 'All'], ['pending_review', 'Pending review'], ['duplicate_review', 'Possible duplicate'], ['active', 'Approved'], ['rejected', 'Rejected']].map(([v, t]) => h('option', { value: v }, t)));
   const consentFilter = h('select', { id: 'f-consent' }, [['', 'Any'], ['needs_reconsent', 'Needs re-consent'], ['withdrawn', 'Withdrawn']].map(([v, t]) => h('option', { value: v }, t)));
+  const corrFilter = h('select', { id: 'f-corr' }, [['', 'All'], ['1', 'Waiting for approval']].map(([v, t]) => h('option', { value: v }, t)));
   const box = h('div'); const msg = h('div', { 'aria-live': 'polite' });
   const act = async (path, body, okText, method = 'POST') => {
     msg.replaceChildren();
     try { await call(path, { method, body }); msg.append(note(okText, 'ok')); await load(); } catch (e) { msg.append(fail(e)); }
   };
   const load = async () => {
-    const r = await call(`/v1/farmers?limit=50${status.value ? `&status=${status.value}` : ''}${consentFilter.value ? `&consentStatus=${consentFilter.value}` : ''}`);
+    const r = await call(`/v1/farmers?limit=50${status.value ? `&status=${status.value}` : ''}${consentFilter.value ? `&consentStatus=${consentFilter.value}` : ''}${corrFilter.value ? '&pendingCorrection=true' : ''}`);
     box.replaceChildren(h('p', { class: 'help' }, `Showing ${r.data.length} of ${r.total}.`), r.data.length ? table(['Name', 'Phone', 'Area', 'Status', 'Consent', 'Evidence', ''], r.data.map((f) => [
-      h('span', {}, f.name, f.isSynthetic ? ' (test)' : ''),
+      h('span', {}, f.name, f.isSynthetic ? ' (test)' : '', f.pendingCorrection ? [h('br'), h('span', { class: 'badge warn' }, 'Correction waiting'), h('small', { class: 'help' }, ` ${[f.pendingCorrection.name && `name: ${f.pendingCorrection.name}`, f.pendingCorrection.state && `state: ${f.pendingCorrection.state}`, f.pendingCorrection.lga && `LGA: ${f.pendingCorrection.lga}`].filter(Boolean).join(', ')}`)] : null),
       h('span', {}, f.phone || (f.contactVia ? `Contact: ${f.contactVia.name || f.contactVia.type.replaceAll('_', ' ')}${f.contactVia.phone ? ` ${f.contactVia.phone}` : ''}` : 'No phone'), f.sharedPhone ? [' ', h('span', { class: 'badge warn' }, 'Shared phone')] : null),
       [f.community, f.lga, f.state].filter(Boolean).join(', '), STATUS[f.status] || f.status,
       f.consentStatus === 'withdrawn' ? h('span', { class: 'badge off' }, 'Withdrawn') : f.consentStatus === 'needs_reconsent' ? h('span', { class: 'badge warn' }, 'Needs re-consent') : 'OK',
@@ -385,6 +387,9 @@ SCREENS.farmers = async (el) => {
           const reason = prompt('Reason (optional, do not include sensitive details):') ?? '';
           await act(`/v1/farmers/${f.id}/consent-withdrawal`, reason.trim() ? { reason: reason.trim() } : {}, `Consent withdrawn for ${f.name}.`);
         } }, 'Withdraw consent') : null,
+        canReview && f.pendingCorrection ? [
+          h('button', { type: 'button', class: 'primary', onclick: () => act(`/v1/farmers/${f.id}/correction-review`, { decision: 'approve' }, `Correction approved for ${f.name}.`) }, 'Approve correction'),
+          h('button', { type: 'button', class: 'secondary', onclick: () => act(`/v1/farmers/${f.id}/correction-review`, { decision: 'reject' }, `Correction turned down for ${f.name}.`) }, 'Turn down')] : null,
         canReview && ['pending_review', 'duplicate_review'].includes(f.status) ? [
           h('button', { type: 'button', class: 'primary', onclick: () => act(`/v1/farmers/${f.id}/review`, { decision: 'approve' }, `${f.name} approved.`) }, 'Approve'),
           h('button', { type: 'button', class: 'secondary', onclick: () => act(`/v1/farmers/${f.id}/review`, { decision: 'reject' }, `${f.name} rejected.`) }, 'Reject')] : null,
@@ -408,7 +413,8 @@ SCREENS.farmers = async (el) => {
   };
   status.addEventListener('change', () => load().catch((e) => msg.replaceChildren(fail(e))));
   consentFilter.addEventListener('change', () => load().catch((e) => msg.replaceChildren(fail(e))));
-  el.append(h('div', { class: 'toolbar' }, field('Show', status), field('Consent', consentFilter)), msg, box); await load();
+  corrFilter.addEventListener('change', () => load().catch((e) => msg.replaceChildren(fail(e))));
+  el.append(h('div', { class: 'toolbar' }, field('Show', status), field('Consent', consentFilter), field('Corrections', corrFilter)), msg, box); await load();
 };
 
 SCREENS.register = (el) => {
@@ -793,7 +799,7 @@ SCREENS.password = (el) => {
 
 // ---- shell: sign in / sign up / signed-in app ----
 let current = 'signin';
-const ROUTES = { '#/signin': 'signin', '#/signup': 'signup', '#/agent': 'agent', '#/farmers': 'farmers', '#/government': 'signup', '#/home': 'signin', '#/privacy': 'page', '#/terms': 'page' };
+const ROUTES = { '#/signin': 'signin', '#/signup': 'signup', '#/agent': 'agent', '#/farmers': 'farmers', '#/government': 'signup', '#/home': 'signin', '#/privacy': 'page', '#/terms': 'page', '#/myrecord': 'myrecord' };
 function show(name) {
   current = name;
   for (const e of document.querySelectorAll('[data-view]')) e.hidden = e.dataset.view !== name;
@@ -805,6 +811,7 @@ function route(scroll = false) {
   const next = ROUTES[location.hash] === 'page' ? 'page' : user ? 'app' : ROUTES[location.hash] || (location.hash ? current : 'signin');
   show(next);
   if (next === 'page') loadPage(location.hash.slice(2));
+  if (next === 'myrecord') farmerAccess();
   if (location.hash === '#/government' && next === 'signup') $('#su-type').value = 'government'; // the Government menu item preselects the type
   if (scroll && next !== 'app') {
     if (location.hash === '#/home') window.scrollTo({ top: 0 }); // Home goes to the very top of the page
@@ -920,7 +927,8 @@ async function farmerSignup() {
           try {
             if (!state.phone) throw new ApiError(400, 'VALIDATION_ERROR', 'Enter your phone number.');
             if (TURNSTILE_KEY && !state.token) throw new ApiError(400, 'CAPTCHA_FAILED', 'Please complete the security check first.');
-            await api('/v1/public/otp/request', { method: 'POST', body: { phone: state.phone, purpose: 'register', captchaToken: state.token } });
+            const sent = await api('/v1/public/otp/request', { method: 'POST', body: { phone: state.phone, purpose: 'register', captchaToken: state.token } });
+            state.testHint = sent?.testMode ? sent.testHint : '';
             stepCode();
           } catch (err) { out.replaceChildren(friendly(err)); if (widgetId !== null) { window.turnstile?.reset(widgetId); state.token = ''; } send.disabled = false; }
         },
@@ -933,7 +941,7 @@ async function farmerSignup() {
     const out = h('div', { 'aria-live': 'polite' });
     const go = h('button', { type: 'submit', class: 'primary' }, 'Check code');
     step(2, h('h3', {}, 'Step 2 of 3: enter the code'),
-      h('p', { class: 'help' }, `If ${state.phone} is a valid number, a code is on its way. It can take a minute.`),
+      state.testHint ? note(state.testHint, 'info') : h('p', { class: 'help' }, `If ${state.phone} is a valid number, a code is on its way. It can take a minute.`),
       h('form', {
         novalidate: true,
         onsubmit: async (e) => {
@@ -1008,6 +1016,121 @@ async function farmerSignup() {
   stepPhone();
 }
 farmerSignup();
+
+// ---- farmers look at and correct their own record: phone code, then the record ----
+const STATUS_TEXT = { pending_review: 'Waiting for a FarmasLog team member to check it', duplicate_review: 'Waiting for a FarmasLog team member to check it', active: 'Approved', rejected: 'Not accepted. Contact us to find out more.' };
+async function farmerAccess() {
+  await areasReady;
+  const root = $('#myrecord-form');
+  const state = { phone: '', proof: '', token: '', hint: '' };
+  const friendly = (err) => (['SMS_UNAVAILABLE', 'CAPTCHA_UNAVAILABLE', 'NETWORK'].includes(err.code)
+    ? note('This is not available right now. Please message us on WhatsApp or call 0802 863 8349.') : fail(err));
+  // The code is good for 15 minutes. After that the person starts again, with the same steps.
+  const expired = (err, out) => { out.replaceChildren(fail(err)); if (err.status === 403) out.append(h('div', { class: 'btns' }, h('button', { type: 'button', class: 'secondary', onclick: stepPhone }, 'Verify my phone again'))); };
+
+  function stepPhone() {
+    const phone = h('input', { id: 'ma-phone', type: 'tel', inputmode: 'tel', autocomplete: 'tel', placeholder: '08012345678', value: state.phone });
+    const out = h('div', { 'aria-live': 'polite' }); const cap = h('div', { class: 'captcha' }); let widgetId = null; state.proof = ''; state.token = '';
+    const send = h('button', { type: 'submit', class: 'primary' }, 'Send me a code');
+    if (TURNSTILE_KEY) loadTurnstile().then((t) => { widgetId = t.render(cap, { sitekey: TURNSTILE_KEY, callback: (tok) => { state.token = tok; } }); }).catch(() => out.replaceChildren(note('The security check could not load. Check your connection and refresh.')));
+    root.replaceChildren(h('h3', {}, 'Your phone number'),
+      h('p', { class: 'help' }, 'Use the number you registered with. We send a 6-digit code by text message to make sure it is yours.'),
+      h('form', { novalidate: true, onsubmit: async (e) => {
+        e.preventDefault(); out.replaceChildren(); send.disabled = true; state.phone = phone.value.trim();
+        try {
+          if (!state.phone) throw new ApiError(400, 'VALIDATION_ERROR', 'Enter your phone number.');
+          if (TURNSTILE_KEY && !state.token) throw new ApiError(400, 'CAPTCHA_FAILED', 'Please complete the security check first.');
+          const sent = await api('/v1/public/otp/request', { method: 'POST', body: { phone: state.phone, purpose: 'access', captchaToken: state.token } });
+          state.hint = sent?.testMode ? sent.testHint : ''; stepCode();
+        } catch (err) { out.replaceChildren(friendly(err)); if (widgetId !== null) { window.turnstile?.reset(widgetId); state.token = ''; } send.disabled = false; }
+      } }, field('Your phone number', phone), cap, h('div', { class: 'btns' }, send)), out);
+  }
+
+  function stepCode() {
+    const code = h('input', { id: 'ma-code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, pattern: '[0-9]{6}', placeholder: '6-digit code' });
+    const out = h('div', { 'aria-live': 'polite' }); const go = h('button', { type: 'submit', class: 'primary' }, 'Check code');
+    root.replaceChildren(h('h3', {}, 'Enter the code'),
+      state.hint ? note(state.hint, 'info') : h('p', { class: 'help' }, `If ${state.phone} is a valid number, a code is on its way. It can take a minute.`),
+      h('form', { novalidate: true, onsubmit: async (e) => {
+        e.preventDefault(); out.replaceChildren(); go.disabled = true;
+        try {
+          state.proof = (await api('/v1/public/otp/verify', { method: 'POST', body: { phone: state.phone, purpose: 'access', code: code.value.trim() } })).phoneProof;
+          await stepRecords();
+        } catch (err) { out.replaceChildren(fail(err)); go.disabled = false; }
+      } }, field('Code from the text message', code), h('div', { class: 'btns' }, go, h('button', { type: 'button', class: 'secondary', onclick: stepPhone }, 'Use a different number or send a new code'))), out);
+    code.focus();
+  }
+
+  async function stepRecords(msgNode) {
+    const out = h('div', { 'aria-live': 'polite' }, msgNode || null);
+    let records;
+    try { records = (await api('/v1/public/my-records', { method: 'POST', body: { phone: state.phone, phoneProof: state.proof } })).records; }
+    catch (err) { root.replaceChildren(out); return expired(err, out); }
+    fill(root, h('p', { class: 'help' }, `Phone verified: ${state.phone}. This page closes by itself after 15 minutes.`), out,
+      records.length ? records.map((r) => card(r, out)) : note('We have no record on this number. If you registered, it may be under another number. You can register yourself on the Farmers page, or message us on WhatsApp.', 'info'));
+  }
+
+  const label = (v) => String(v).replaceAll('_', ' ');
+  function card(r, out) {
+    const rows = [['FarmasLog ID', r.farmaslogId || 'Issued when your record is approved'], ['State and area', [r.community, r.ward, r.lga, r.state].filter(Boolean).join(', ')], ['Main crop', r.crop || 'Not given'],
+      ['Farm size', r.reportedAreaHa ? `${r.reportedAreaHa} hectares` : 'Not given'], ['Farm location shared', r.locationShared ? 'Yes' : 'No'],
+      ['Visited and confirmed', r.confirmedInField ? 'Yes, by a field visit' : 'Not yet'],
+      ['Banks and programmes may see it', r.consent.status === 'withdrawn' ? 'No: you withdrew your consent' : r.consent.partnerSharing ? 'Yes, once approved' : 'No: you chose not to share it']];
+    const box = h('div', { class: 'newkey' });
+    const view = () => fill(box, h('h3', {}, r.name), h('p', {}, h('strong', {}, 'Status: '), r.consent.status === 'withdrawn' ? 'Consent withdrawn. Your record is hidden.' : (STATUS_TEXT[r.status] || r.status)),
+      h('dl', { class: 'facts' }, rows.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
+      r.pendingCorrection ? note(`Waiting for approval: ${[r.pendingCorrection.name && `name: ${r.pendingCorrection.name}`, r.pendingCorrection.state && `state: ${r.pendingCorrection.state}`, r.pendingCorrection.lga && `area: ${r.pendingCorrection.lga}`].filter(Boolean).join(', ')}. Your record still shows the old details until then.`, 'info') : null,
+      r.canEdit ? h('div', { class: 'btns' }, h('button', { type: 'button', class: 'primary', onclick: edit }, 'Correct my details'),
+        r.consent.status !== 'withdrawn' ? h('button', { type: 'button', class: 'secondary', onclick: withdraw }, 'Withdraw my consent') : null) : h('p', { class: 'help' }, 'To change anything on this record, message us on WhatsApp or call 0802 863 8349.'));
+    const afterError = (err) => (err.status === 403 ? expired(err, out) : out.replaceChildren(fail(err)));
+    const withdraw = () => {
+      const reason = h('input', { id: `ma-why-${r.id}`, maxlength: 300 });
+      const yes = h('button', { type: 'submit', class: 'primary' }, 'Yes, withdraw my consent');
+      fill(box, h('h3', {}, 'Withdraw your consent?'), h('p', {}, 'Your record will stop being shown to banks and programmes straight away. You can still contact us later to be registered again.'),
+        h('form', { novalidate: true, onsubmit: async (e) => {
+          e.preventDefault(); yes.disabled = true;
+          try { const res = await api(`/v1/public/my-records/${r.id}/consent-withdrawal`, { method: 'POST', body: { phone: state.phone, phoneProof: state.proof, ...(reason.value.trim() ? { reason: reason.value.trim() } : {}) } }); r = res.record; view(); out.replaceChildren(note('Your consent is withdrawn.', 'ok')); }
+          catch (err) { yes.disabled = false; afterError(err); }
+        } }, field('Reason (optional)', reason, 'Please do not write sensitive details here.'), h('div', { class: 'btns' }, yes, h('button', { type: 'button', class: 'secondary', onclick: view }, 'Keep my record'))));
+    };
+    const edit = () => {
+      const a = areaInputs(`ma${r.id.slice(-4)}`); a.state.value = r.state; a.lga.value = r.lga;
+      const i = (id, v, attrs = {}) => h('input', { id: `ma-${id}-${r.id}`, value: v ?? '', ...attrs });
+      const name = i('name', r.name, { autocomplete: 'name' }); const ward = i('ward', r.ward); const community = i('community', r.community); const crop = i('crop', r.crop);
+      const size = i('size', r.reportedAreaHa, { type: 'number', step: '0.01', min: '0.01', inputmode: 'decimal' });
+      let pos = null; const posNote = h('p', { class: 'help' }, 'Only if you are at your farm now: your phone\'s location replaces the saved farm location, and an earlier field visit will need repeating.');
+      const posBtn = h('button', { type: 'button', class: 'secondary', onclick: async () => { posNote.textContent = 'Getting your location…'; pos = await getPos(); posNote.textContent = pos ? 'Location ready. It is saved when you press Save.' : 'Could not get your location. You can skip this.'; } }, 'I am at my farm: use my location');
+      const save = h('button', { type: 'submit', class: 'primary' }, 'Save');
+      fill(box, h('h3', {}, `Correct details: ${r.name}`),
+        r.status === 'active' ? h('p', { class: 'help' }, 'Because your record is approved, a change to your name, state or area is checked by a FarmasLog team member before it shows. Other changes show at once.') : null,
+        h('form', { novalidate: true, onsubmit: async (e) => {
+          e.preventDefault(); out.replaceChildren();
+          const body = {};
+          const same = (v, old) => String(v ?? '').trim() === String(old ?? '').trim();
+          if (!same(name.value, r.name)) body.name = name.value.trim();
+          if (!same(a.state.value, r.state)) body.state = a.state.value.trim();
+          if (!same(a.lga.value, r.lga)) body.lga = a.lga.value.trim();
+          if (!same(ward.value, r.ward)) body.ward = ward.value.trim();
+          if (!same(community.value, r.community)) body.community = community.value.trim();
+          if (crop.value.trim() && !same(crop.value, r.crop)) body.crop = crop.value.trim();
+          if (size.value && Number(size.value) !== r.reportedAreaHa) body.reportedAreaHa = Number(size.value);
+          if (pos) body.location = { lat: pos.lat, lng: pos.lng, accuracyMeters: pos.accuracyMeters };
+          if (!Object.keys(body).length) return out.replaceChildren(note('You have not changed anything.', 'info'));
+          save.disabled = true;
+          try {
+            const res = await api(`/v1/public/my-records/${r.id}`, { method: 'PATCH', body: { phone: state.phone, phoneProof: state.proof, ...body } });
+            r = res.record; view();
+            out.replaceChildren(note(res.awaitingApproval.length ? 'Saved. Your name or area change is waiting for a FarmasLog team member to approve it.' : 'Saved.', 'ok'));
+          } catch (err) { save.disabled = false; afterError(err); }
+        } }, h('div', { class: 'grid' }, field('Full name', name), field('State', a.state), field('Local government area', a.lga), ...a.lists, field('Ward', ward), field('Village or community', community), field('Main crop', crop), field('Farm size (hectares)', size)),
+          posNote, h('div', { class: 'btns' }, posBtn), h('p', { class: 'help' }, 'Your phone number cannot be changed here. Message us on WhatsApp if you have a new number.'),
+          h('div', { class: 'btns' }, save, h('button', { type: 'button', class: 'secondary', onclick: view }, 'Cancel'))));
+    };
+    view();
+    return box;
+  }
+  stepPhone();
+}
 
 // ---- site menu: hamburger on small screens ----
 const menuBtn = $('#menu-btn'); const siteNav = $('#site-nav');

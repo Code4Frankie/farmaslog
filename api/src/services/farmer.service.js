@@ -67,7 +67,7 @@ const buildLocation = (l) => ({
 
 // ctx = { actor: {id, role} | null, requestId }
 export async function registerFarmer(input, ctx) {
-  if (input.isSynthetic && !env.allowSynthetic) throw new AppError(400, 'SYNTHETIC_NOT_ALLOWED', 'Synthetic test records are not allowed on this deployment.');
+  if (input.isSynthetic && !env.allowSynthetic && env.otp.mode !== 'test') throw new AppError(400, 'SYNTHETIC_NOT_ALLOWED', 'Synthetic test records are not allowed on this deployment.');
 
   // Idempotent imports: the same source record is never created twice, so a cumulative CSV export can be re-imported safely.
   if (input.sourceRef) {
@@ -220,6 +220,24 @@ export async function reviewFarmer(farmer, { decision, note }, ctx) {
   farmer.reviewNote = note;
   await farmer.save();
   await writeAudit(ctx, { action: `farmer.review.${decision}`, entityType: 'Farmer', entityId: farmer._id, changes: { status: { from, to: farmer.status } } });
+  return farmer;
+}
+
+/** A data manager accepts or turns down a correction a farmer made to their name or area. Nothing was changed before this. */
+export async function reviewCorrection(farmer, { decision }, ctx) {
+  const p = farmer.pendingCorrection;
+  if (!p?.requestedAt) throw new AppError(409, 'NO_PENDING_CORRECTION', 'This record has no correction waiting.');
+  const changes = {};
+  if (decision === 'approve') {
+    const a = canonicalArea(p.state ?? farmer.state, p.lga ?? farmer.lga);
+    const next = { name: p.name ?? farmer.name, state: a.state, lga: a.lga };
+    const clash = await findSameFarmer({ name: next.name, lga: next.lga, phone: farmer.phoneNormalized, community: farmer.community, excludeId: farmer._id, statuses: ['active'] });
+    if (clash) throw new AppError(409, 'DUPLICATE_PHONE', 'Another active record already has the same name, LGA and phone. Reject this correction or fix the other record first.');
+    for (const k of ['name', 'state', 'lga']) if (next[k] !== farmer[k]) { changes[k] = { from: farmer[k], to: next[k] }; farmer[k] = next[k]; }
+  }
+  farmer.pendingCorrection = undefined;
+  await farmer.save();
+  await writeAudit(ctx, { action: `farmer.correction.${decision === 'approve' ? 'approved' : 'rejected'}`, entityType: 'Farmer', entityId: farmer._id, changes: redact(changes) });
   return farmer;
 }
 

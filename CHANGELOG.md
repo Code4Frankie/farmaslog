@@ -1,5 +1,23 @@
 # Changelog
 
+## Phase 8: farmers see and correct their own record
+- A farmer opens **Your record** (web `#/myrecord`, linked from the Farmers page), proves their phone with a code sent for purpose `access`, and sees the records on that number: what they gave us, where it stands, whether a field visit confirmed the farm, and their consent. Never internal notes, evidence reasons, reviewer, satellite results or coordinates.
+- They can correct details. Before approval every change applies at once. After approval, name, state and LGA wait as a `pendingCorrection` until a data manager approves (`POST /v1/farmers/{id}/correction-review`; staff list has a "Corrections: waiting for approval" filter and Approve/Turn down buttons); everything else applies at once. Moving the farm pin or size undoes an earlier field confirmation. A farmer can never make a record "verified". The phone number itself cannot be changed online.
+- They can withdraw their own consent; the record is hidden from partners at once.
+- New public endpoints: `POST /v1/public/my-records`, `PATCH /v1/public/my-records/{id}`, `POST /v1/public/my-records/{id}/consent-withdrawal` (rate limited, proof in the body, never in a URL). A record that is not on the caller's phone gets the same 404 as one that does not exist. BVN, NIN, date of birth and photos are refused.
+- Audit: `farmer.self_viewed`, `farmer.self_corrected`, `farmer.correction.requested|approved|rejected`, and the existing consent and update entries (no actor, no personal values).
+- In OTP test mode only test (synthetic) records can be opened, so the fixed code never exposes real farmers.
+- Tests: `tests/integration/farmer-access.test.js`.
+
+## OTP test mode
+- `OTP_MODE=test` lets a deployment try the whole sign-up without Termii: no SMS is sent and one fixed code (`OTP_TEST_CODE`, default `123456`) works. The farmer form shows a "Test mode" hint with the code. Expiry, attempt limits, single use and the phone proof are unchanged.
+- Safety: in production it also needs `ALLOW_TEST_OTP=true` or the API refuses to start; the test code must be six digits; `/health` reports `otpMode: test`; a warning is logged at start-up; audit entries carry `mode: test`.
+- Self-registrations made in test mode are flagged synthetic, so partners see them as test data.
+- Tests: `tests/integration/otp-test-mode.test.js`. Docs: OPERATIONS.md "Test mode for one-time codes".
+
+## Fix: stray "null" in the consent text
+- The consent box (agent Register screen and the farmer form) printed the word "null" between the text and the tick boxes. Skipped parts are now dropped before they are drawn.
+
 ## Consent wording editor and website pages
 - Administrators can now write and publish the consent text from the dashboard. New tab **Consent text** (super admin edits; data manager reads): start a draft (a copy of the English text in use), edit title, sections, tick-box wording and the read-aloud script, one language at a time, see a live preview, then publish.
 - Versioned and immutable: a published version can never be edited (start a new one). Each consent already on record keeps its version and the hash of the exact text shown. Only one draft at a time.
