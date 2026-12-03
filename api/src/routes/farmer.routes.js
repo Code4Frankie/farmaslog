@@ -16,12 +16,13 @@ import { validate } from '../middleware/validate.js';
 import { auditCtx, writeAudit } from '../services/audit.service.js';
 import { agentScope } from '../services/agent.service.js';
 import { syncOfflineRegistrations } from '../services/sync.service.js';
-import { registerFarmer, updateFarmer, reviewFarmer, reviewCorrection, recordFieldVerification } from '../services/farmer.service.js';
+import { registerFarmer, updateFarmer, reviewFarmer, reviewCorrection, recordFieldVerification, confirmReal } from '../services/farmer.service.js';
 import { withdrawConsent, recordReconsent } from '../services/consent.service.js';
 import { queueEnrichment } from '../services/enrichment/enrichment.service.js';
 import { farmerView } from '../services/serializers.js';
+import { exportFarmersCsv } from '../services/export.service.js';
 import {
-  syncBatchSchema, consentWithdrawalSchema, reconsentSchema, registerFarmerSchema, patchFarmerSchema, reviewSchema, fieldVerificationSchema, listFarmersSchema,
+  exportFarmersSchema, syncBatchSchema, consentWithdrawalSchema, reconsentSchema, registerFarmerSchema, patchFarmerSchema, reviewSchema, fieldVerificationSchema, listFarmersSchema,
 } from '../validators/index.js';
 
 const { SUPER_ADMIN, DATA_MANAGER, FIELD_AGENT, AUDITOR } = ROLES;
@@ -88,6 +89,17 @@ router.get('/', validate(listFarmersSchema, 'query'), asyncHandler(async (req, r
   res.json({ data: rows.map((r) => farmerView(r, byFarmer.get(String(r._id)))), page, limit, total });
 }));
 
+// Download farmers as a CSV file (data manager / super admin). Test records are included and marked in the last column.
+router.get('/export.csv', authorize(SUPER_ADMIN, DATA_MANAGER), validate(exportFarmersSchema, 'query'), asyncHandler(async (req, res) => {
+  const filter = {};
+  for (const k of ['state', 'lga', 'status', 'consentStatus']) if (req.query[k]) filter[k] = req.query[k];
+  const { csv, count, truncated } = await exportFarmersCsv(filter);
+  // Only the filters and the number of rows are logged, never the people in the file.
+  await writeAudit(auditCtx(req), { action: 'farmers.exported', entityType: 'Farmer', changes: { filters: Object.keys(filter), count, truncated } });
+  res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="farmaslog-farmers-${new Date().toISOString().slice(0, 10)}.csv"`, 'Cache-Control': 'no-store', 'X-Row-Count': String(count), 'X-Truncated': String(truncated) });
+  res.send(csv);
+}));
+
 router.get('/:id', asyncHandler(async (req, res) => {
   res.json(farmerView(req.farmer, await Farm.findOne({ farmerId: req.farmer._id })));
 }));
@@ -105,6 +117,12 @@ router.post('/:id/review', authorize(SUPER_ADMIN, DATA_MANAGER), validate(review
 // A farmer corrected their name or area themselves (see /v1/public/my-records). It only takes effect once approved here.
 router.post('/:id/correction-review', authorize(SUPER_ADMIN, DATA_MANAGER), validate(reviewSchema), asyncHandler(async (req, res) => {
   const farmer = await reviewCorrection(req.farmer, req.body, auditCtx(req));
+  res.json(farmerView(farmer, await Farm.findOne({ farmerId: farmer._id })));
+}));
+
+// A record made in OTP test mode is confirmed as real once a person has met the farmer. Clears the test flag; changes nothing else.
+router.post('/:id/confirm-real', authorize(SUPER_ADMIN, DATA_MANAGER, FIELD_AGENT), asyncHandler(async (req, res) => {
+  const farmer = await confirmReal(req.farmer, auditCtx(req));
   res.json(farmerView(farmer, await Farm.findOne({ farmerId: farmer._id })));
 }));
 

@@ -124,6 +124,22 @@ export const openapi = {
         responses: { 200: { description: '`{ record }`' }, 403: err('PHONE_NOT_VERIFIED'), 404: err('RECORD_NOT_FOUND'), 409: err('ALREADY_WITHDRAWN') },
       },
     },
+    '/v1/farmers/export.csv': {
+      get: {
+        tags: ['Farmers'], summary: 'Download farmers as CSV (data manager / super admin)', security: bearerJwt,
+        description: 'One row per farmer with their farm, newest first (up to 50,000 rows; `X-Truncated: true` if cut). Filters: `state`, `lga`, `status`, `consentStatus`. Test records are included; the last column `test_record` says yes or no. Review notes, programme names and agent ids are not included. Cells that start with `=`, `+`, `-` or `@` are quoted so a spreadsheet cannot run them. The audit log records `farmers.exported` with the filters and row count only.',
+        parameters: ['state', 'lga', 'status', 'consentStatus'].map((n) => ({ name: n, in: 'query', schema: { type: 'string' } })),
+        responses: { 200: { description: 'CSV file', content: { 'text/csv': { schema: { type: 'string' } } } }, 403: err('Not allowed for this role') },
+      },
+    },
+    '/v1/farmers/{id}/confirm-real': {
+      post: {
+        tags: ['Farmers'], summary: 'Turn a test record into a real one (data manager, super admin, field agent in the patch)', security: bearerJwt,
+        description: 'For records made while the deployment was in OTP test mode: after a person has met the farmer, this clears the test flag. Nothing else changes (review, evidence and consent are untouched). `409 NOT_A_TEST_RECORD` if it is already real. Audited as `farmer.test_flag_cleared`.',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { 200: { description: 'The farmer record' }, 404: err('Not found, or outside the agent\'s patch'), 409: err('NOT_A_TEST_RECORD') },
+      },
+    },
     '/v1/farmers/{id}/correction-review': {
       post: {
         tags: ['Farmers'], summary: 'Approve or reject a correction a farmer made (data manager / super admin)', security: bearerJwt,

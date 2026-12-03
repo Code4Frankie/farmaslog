@@ -209,6 +209,12 @@ export const fieldVerificationSchema = Joi.object({
   }),
 });
 
+export const exportFarmersSchema = Joi.object({
+  state: Joi.string().trim().max(60), lga: Joi.string().trim().max(60),
+  status: Joi.string().valid(...FARMER_STATUS),
+  consentStatus: Joi.string().valid(...CONSENT_STATUSES),
+});
+
 export const listFarmersSchema = Joi.object({
   state: Joi.string().trim().max(60), lga: Joi.string().trim().max(60), ward: Joi.string().trim().max(80),
   status: Joi.string().valid(...FARMER_STATUS),

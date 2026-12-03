@@ -367,6 +367,17 @@ SCREENS.farmers = async (el) => {
   const consentFilter = h('select', { id: 'f-consent' }, [['', 'Any'], ['needs_reconsent', 'Needs re-consent'], ['withdrawn', 'Withdrawn']].map(([v, t]) => h('option', { value: v }, t)));
   const corrFilter = h('select', { id: 'f-corr' }, [['', 'All'], ['1', 'Waiting for approval']].map(([v, t]) => h('option', { value: v }, t)));
   const box = h('div'); const msg = h('div', { 'aria-live': 'polite' });
+  const exportCsv = async () => {
+    msg.replaceChildren(note('Preparing the file…', 'info'));
+    try {
+      const q = new URLSearchParams(); if (status.value) q.set('status', status.value); if (consentFilter.value) q.set('consentStatus', consentFilter.value);
+      const res = await fetch(`${API}/v1/farmers/export.csv${q.size ? `?${q}` : ''}`, { headers: { Authorization: `Bearer ${session.token}` } });
+      if (!res.ok) { let d = null; try { d = await res.json(); } catch { /* not json */ } throw new ApiError(res.status, d?.errorCode || 'ERROR', d?.message || 'The file could not be made. Try again.'); }
+      const blob = await res.blob(); const a = h('a', { href: URL.createObjectURL(blob), download: `farmaslog-farmers-${new Date().toISOString().slice(0, 10)}.csv` });
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      msg.replaceChildren(note(`Downloaded ${res.headers.get('X-Row-Count')} farmers${res.headers.get('X-Truncated') === 'true' ? ' (the list was cut at 50,000: narrow the filters)' : ''}. The file holds personal details: keep it safe.`, 'ok'));
+    } catch (e) { msg.replaceChildren(fail(e instanceof ApiError ? e : new ApiError(0, 'NETWORK', 'Cannot reach the server. Check your connection and try again.'))); }
+  };
   const act = async (path, body, okText, method = 'POST') => {
     msg.replaceChildren();
     try { await call(path, { method, body }); msg.append(note(okText, 'ok')); await load(); } catch (e) { msg.append(fail(e)); }
@@ -382,6 +393,10 @@ SCREENS.farmers = async (el) => {
       h('div', { class: 'btns' },
         canReview && f.phone ? h('button', { type: 'button', class: 'secondary', onclick: () => act(`/v1/farmers/${f.id}`, { sharedPhone: !f.sharedPhone }, f.sharedPhone ? `${f.name}: phone marked as not shared.` : `${f.name}: phone marked as shared.`, 'PATCH') }, f.sharedPhone ? 'Phone not shared' : 'Phone is shared') : null,
         canVerify ? h('button', { type: 'button', class: 'secondary', onclick: () => recordConsent(f) }, 'Record consent') : null,
+        canVerify && f.isSynthetic ? h('button', { type: 'button', class: 'secondary', onclick: async () => {
+          if (!confirm(`Confirm ${f.name} as a real record? Only do this after you have met the farmer and checked the details.`)) return;
+          await act(`/v1/farmers/${f.id}/confirm-real`, {}, `${f.name} is now a real record.`);
+        } }, 'Confirm as real') : null,
         canVerify && f.consentStatus !== 'withdrawn' ? h('button', { type: 'button', class: 'secondary', onclick: async () => {
           if (!confirm(`Withdraw consent for ${f.name}? The record will stop appearing to partners straight away.`)) return;
           const reason = prompt('Reason (optional, do not include sensitive details):') ?? '';
@@ -414,7 +429,7 @@ SCREENS.farmers = async (el) => {
   status.addEventListener('change', () => load().catch((e) => msg.replaceChildren(fail(e))));
   consentFilter.addEventListener('change', () => load().catch((e) => msg.replaceChildren(fail(e))));
   corrFilter.addEventListener('change', () => load().catch((e) => msg.replaceChildren(fail(e))));
-  el.append(h('div', { class: 'toolbar' }, field('Show', status), field('Consent', consentFilter), field('Corrections', corrFilter)), msg, box); await load();
+  el.append(h('div', { class: 'toolbar' }, field('Show', status), field('Consent', consentFilter), field('Corrections', corrFilter), canReview ? h('div', { class: 'f' }, h('label', {}, 'Download'), h('button', { type: 'button', class: 'secondary', onclick: exportCsv }, 'Export CSV')) : null), msg, box); await load();
 };
 
 SCREENS.register = (el) => {

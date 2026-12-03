@@ -223,6 +223,15 @@ export async function reviewFarmer(farmer, { decision, note }, ctx) {
   return farmer;
 }
 
+/** A test record (made in OTP test mode) becomes a real one after a person has met the farmer. Only the test flag changes. */
+export async function confirmReal(farmer, ctx) {
+  if (!farmer.isSynthetic) throw new AppError(409, 'NOT_A_TEST_RECORD', 'This record is already a real record.');
+  farmer.isSynthetic = false;
+  await farmer.save();
+  await writeAudit(ctx, { action: 'farmer.test_flag_cleared', entityType: 'Farmer', entityId: farmer._id, changes: { isSynthetic: { from: true, to: false } } });
+  return farmer;
+}
+
 /** A data manager accepts or turns down a correction a farmer made to their name or area. Nothing was changed before this. */
 export async function reviewCorrection(farmer, { decision }, ctx) {
   const p = farmer.pendingCorrection;

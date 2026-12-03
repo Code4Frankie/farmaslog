@@ -35,6 +35,9 @@ Farmers prove they control a phone number with a 6-digit code sent by text messa
 3. Leave `TERMII_CHANNEL=dnd`. The `generic` channel is cheaper but is blocked for numbers on Nigeria's Do-Not-Disturb list.
 4. Without `TERMII_API_KEY` the API answers `503 SMS_UNAVAILABLE` in production. Nothing is recorded and no code is sent.
 
+### Exporting farmers and turning test records into real ones
+Farmers screen, **Export CSV** (data manager and super admin) downloads the farmers matching the filters as a spreadsheet. It holds personal details: keep it safe and delete it when done. Test records are included; the last column `test_record` says yes or no. After meeting a farmer, press **Confirm as real** on a test row to clear the test flag (agents can do this for farmers in their patch). Atlas can also export whole collections if you need every field.
+
 ### Farmers correcting their own record
 Farmers open **Your record** on the website, verify their phone and can fix their details or withdraw consent. Name, state and LGA changes on an approved record are held until a data manager approves them: in the dashboard open Farmers, set Corrections to "Waiting for approval", then press Approve correction or Turn down. Everything else a farmer changes applies at once and is in the audit log. Farmers who only have a contact person (no phone of their own) cannot use this page; a data manager corrects those records. A shared phone shows every record on that number to whoever holds the phone.
 

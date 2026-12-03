@@ -1,5 +1,10 @@
 # Changelog
 
+## Export and confirming test records
+- **Export CSV** button on the Farmers screen (data manager and super admin): downloads farmers with their farm, respecting the Status and Consent filters. `GET /v1/farmers/export.csv`, up to 50,000 rows. There is no test-data filter: test records are included and marked in the `test_record` column. Review notes, programme names and agent ids are left out; cells that look like spreadsheet formulas are quoted. Audit `farmers.exported` keeps filters and row count only.
+- **Confirm as real** button on test records (data manager, super admin, field agent within their patch): `POST /v1/farmers/{id}/confirm-real` clears the test flag after a person has met the farmer. Nothing else changes. Audit `farmer.test_flag_cleared`.
+- Tests: `tests/integration/farmer-export.test.js`.
+
 ## Phase 8: farmers see and correct their own record
 - A farmer opens **Your record** (web `#/myrecord`, linked from the Farmers page), proves their phone with a code sent for purpose `access`, and sees the records on that number: what they gave us, where it stands, whether a field visit confirmed the farm, and their consent. Never internal notes, evidence reasons, reviewer, satellite results or coordinates.
 - They can correct details. Before approval every change applies at once. After approval, name, state and LGA wait as a `pendingCorrection` until a data manager approves (`POST /v1/farmers/{id}/correction-review`; staff list has a "Corrections: waiting for approval" filter and Approve/Turn down buttons); everything else applies at once. Moving the farm pin or size undoes an earlier field confirmation. A farmer can never make a record "verified". The phone number itself cannot be changed online.
