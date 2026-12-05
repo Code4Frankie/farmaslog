@@ -33,6 +33,8 @@ export async function submitSelfRegistration(input, ctx) {
     source: 'self_registration', sourceChannel: 'web_form', sourceRef: `self:${reference}`,
     // In OTP test mode nobody proved they own the phone, so the record is test data and partners see it flagged as synthetic.
     isSynthetic: env.otp.mode === 'test',
+    // 'on_screen' means the code was shown on the page, not texted: nobody proved they own this phone, so staff confirm it at review or a visit.
+    phoneCheck: { live: 'sms', test: 'test', screen: 'on_screen' }[env.otp.mode],
     farm: {
       crop: input.crop, reportedAreaHa: input.reportedAreaHa,
       location: input.location ? { ...input.location, source: 'farmer_pin' } : undefined,

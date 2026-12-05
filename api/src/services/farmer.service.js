@@ -97,6 +97,7 @@ export async function registerFarmer(input, ctx) {
     source: input.source || 'field_agent',
     status: isDuplicate ? 'duplicate_review' : 'pending_review',
     isSynthetic: !!input.isSynthetic,
+    phoneCheck: input.phoneCheck,
     sourceRef: input.sourceRef,
     sourceChannel: input.sourceChannel,
     submittedAt: input.submittedAt,

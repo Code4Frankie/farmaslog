@@ -60,7 +60,9 @@ export const env = {
   otp: {
     // 'live' sends a real text message. 'test' sends nothing and accepts one fixed code, so the flow can be tried without an SMS
     // provider. Records registered while in test mode are marked as test data. In production it also needs ALLOW_TEST_OTP=true.
-    mode: (process.env.OTP_MODE || 'live').toLowerCase() === 'test' ? 'test' : 'live',
+    // 'screen' makes a different random code for each request and shows it on the page instead of texting it, for when no SMS provider
+    // is ready yet. It proves nothing about who owns the phone, so those records are marked phoneCheck 'on_screen' for staff to confirm.
+    mode: ['test', 'screen'].includes((process.env.OTP_MODE || 'live').toLowerCase()) ? (process.env.OTP_MODE).toLowerCase() : 'live',
     testCode: process.env.OTP_TEST_CODE || '123456',
     ttlMinutes: Number(process.env.OTP_TTL_MINUTES || 10),
     maxAttempts: Number(process.env.OTP_MAX_ATTEMPTS || 5),
@@ -72,6 +74,9 @@ export const env = {
   areaTolerance: Number(process.env.AREA_DISCREPANCY_TOLERANCE || 0.3),
 };
 
+if (env.otp.mode === 'screen' && isProd && !bool(process.env.ALLOW_SCREEN_OTP, false)) {
+  throw new Error('OTP_MODE=screen in production also needs ALLOW_SCREEN_OTP=true. It shows the code on the page instead of texting it, so it does not prove who owns a phone number.');
+}
 if (env.otp.mode === 'test') {
   if (!/^\d{6}$/.test(env.otp.testCode)) throw new Error('OTP_TEST_CODE must be exactly 6 digits');
   if (isProd && !bool(process.env.ALLOW_TEST_OTP, false)) throw new Error('OTP_MODE=test in production also needs ALLOW_TEST_OTP=true. Never use it on the real service: anyone could register with the fixed code.');

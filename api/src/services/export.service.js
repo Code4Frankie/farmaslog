@@ -21,7 +21,7 @@ const COLUMNS = [
   'status', 'evidence_status', 'field_visit_outcome', 'field_visit_date',
   'gender', 'age_band', 'disability',
   'consent_status', 'partner_sharing', 'consent_wording_version', 'consent_date',
-  'source', 'channel', 'registered_on', 'test_record',
+  'source', 'channel', 'phone_check', 'registered_on', 'test_record',
 ];
 
 function row(f, m) {
@@ -31,7 +31,7 @@ function row(f, m) {
     f.status, m?.evidence?.status, m?.fieldVerification?.outcome, m?.fieldVerification?.verifiedAt,
     f.inclusion?.gender, f.inclusion?.ageBand, f.inclusion?.disability,
     f.consentStatus ?? 'valid', f.consent?.partnerSharing === undefined ? '' : f.consent.partnerSharing ? 'yes' : 'no', f.consent?.wordingVersion, f.consent?.capturedAt,
-    f.source, f.sourceChannel, f.createdAt, f.isSynthetic ? 'yes' : 'no',
+    f.source, f.sourceChannel, f.phoneCheck, f.createdAt, f.isSynthetic ? 'yes' : 'no',
   ];
 }
 

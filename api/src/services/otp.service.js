@@ -17,6 +17,9 @@ const codeHash = (ref, purpose, code) => crypto.createHmac('sha256', env.lookupH
 const same = (a, b) => { const x = Buffer.from(a || ''); const y = Buffer.from(b || ''); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 
 const testMode = () => env.otp.mode === 'test';
+// Screen mode shows the code on the page, but only for registration. Looking at a record by phone number (purpose 'access') always
+// needs a real text message, otherwise anyone could open anyone's record.
+const screenMode = (purpose) => env.otp.mode === 'screen' && purpose === 'register';
 // Shown to the person trying the form, only when the deployment is in test mode. It says nothing about the phone number.
 const testInfo = () => (testMode() ? { testMode: true, testHint: `Test mode: no text message is sent. Use the code ${env.otp.testCode}.` } : {});
 
@@ -41,13 +44,13 @@ export async function requestOtp({ phone, purpose }, ctx) {
   const coolingDown = row?.lastSentAt && now - row.lastSentAt.getTime() < resendSeconds * 1000;
   if (coolingDown || (row && row.sendCount >= maxSendsPerHour)) {
     await writeAudit(ctx, { action: 'otp.request_limited', entityType: 'Otp', changes: { purpose, phoneRef: ref.slice(0, 12) } });
-    return { resendAfterSeconds: resendSeconds, ...testInfo() };
+    return { resendAfterSeconds: resendSeconds, ...(screenMode(purpose) ? { onScreen: true } : {}), ...testInfo() };
   }
 
   const code = testMode() ? env.otp.testCode : String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
   const windowStartedAt = row?.windowStartedAt ?? new Date(now);
   // Send first: if the provider fails, nothing is recorded, so the person can try again at once.
-  if (!testMode()) await sendSms(e164, messageFor(code));
+  if (!testMode() && !screenMode(purpose)) await sendSms(e164, messageFor(code));
   await Otp.findOneAndUpdate(
     { phoneHash: ref, purpose },
     {
@@ -56,8 +59,9 @@ export async function requestOtp({ phone, purpose }, ctx) {
     },
     { upsert: true },
   );
-  await writeAudit(ctx, { action: 'otp.requested', entityType: 'Otp', changes: { purpose, phoneRef: ref.slice(0, 12), ...(testMode() ? { mode: 'test' } : {}) } });
-  return { resendAfterSeconds: resendSeconds, ...testInfo() };
+  await writeAudit(ctx, { action: 'otp.requested', entityType: 'Otp', changes: { purpose, phoneRef: ref.slice(0, 12), ...(testMode() ? { mode: 'test' } : {}), ...(screenMode(purpose) ? { mode: 'screen' } : {}) } });
+  // In screen mode the code is handed back to the page. This answer never depends on whether the phone is on FarmasLog.
+  return { resendAfterSeconds: resendSeconds, ...(screenMode(purpose) ? { onScreen: true, screenCode: code } : {}), ...testInfo() };
 }
 
 /**
@@ -80,7 +84,7 @@ export async function verifyOtp({ phone, purpose, code }, ctx) {
   // Burn the code atomically so two simultaneous checks cannot both succeed.
   const burned = await Otp.findOneAndUpdate({ _id: row._id, codeHash: row.codeHash }, { $unset: { codeHash: 1, codeExpiresAt: 1 } });
   if (!burned) throw fail();
-  await writeAudit(ctx, { action: 'otp.verified', entityType: 'Otp', changes: { purpose, phoneRef: ref.slice(0, 12), ...(testMode() ? { mode: 'test' } : {}) } });
+  await writeAudit(ctx, { action: 'otp.verified', entityType: 'Otp', changes: { purpose, phoneRef: ref.slice(0, 12), ...(testMode() ? { mode: 'test' } : {}), ...(screenMode(purpose) ? { mode: 'screen' } : {}) } });
   const expiresIn = env.otp.proofMinutes * 60;
   const proof = jwt.sign({ typ: 'phone_proof', purpose, ph: ref }, env.jwtSecret, { algorithm: 'HS256', audience: AUDIENCE, expiresIn });
   return { proof, expiresInSeconds: expiresIn };

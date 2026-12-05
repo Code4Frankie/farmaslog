@@ -41,6 +41,13 @@ Farmers screen, **Export CSV** (data manager and super admin) downloads the farm
 ### Farmers correcting their own record
 Farmers open **Your record** on the website, verify their phone and can fix their details or withdraw consent. Name, state and LGA changes on an approved record are held until a data manager approves them: in the dashboard open Farmers, set Corrections to "Waiting for approval", then press Approve correction or Turn down. Everything else a farmer changes applies at once and is in the audit log. Farmers who only have a contact person (no phone of their own) cannot use this page; a data manager corrects those records. A shared phone shows every record on that number to whoever holds the phone.
 
+### Code shown on the page (until text messages work)
+Set `OTP_MODE=screen` and `ALLOW_SCREEN_OTP=true` on Render. Farmer registration then shows a random 6-digit code on the page instead of texting it. This lets real farmers register before Termii is ready, with these limits:
+- It does not prove the farmer owns the phone. Their records are marked `phoneCheck: on_screen` ("Phone not confirmed" in the Farmers list, `phone_check` in the export). A data manager or agent should confirm the number when reviewing or visiting. Do not treat these phones as verified.
+- Anyone could register any number. Keep the Turnstile security check on once it is set up, and review before approving.
+- "Your record" still needs a real text message, so it will not work until Termii does. This is deliberate: otherwise anyone could open another farmer's record.
+- Switch it off by deleting `OTP_MODE` and `ALLOW_SCREEN_OTP` once Termii works. Records already registered keep their mark.
+
 ### Test mode for one-time codes
 For a demo or test deployment with no SMS provider yet, set `OTP_MODE=test` (and, because Render runs with `NODE_ENV=production`, also `ALLOW_TEST_OTP=true`).
 - No text message is sent. The fixed code `123456` works (change it with `OTP_TEST_CODE`, six digits). The farmer form shows "Test mode: use the code 123456".

@@ -14,6 +14,7 @@ export function farmerView(farmer, farm) {
     status: f.status,
     source: f.source,
     isSynthetic: f.isSynthetic,
+    phoneCheck: f.phoneCheck ?? null,
     sourceRef: f.sourceRef,
     sourceChannel: f.sourceChannel,
     submittedAt: f.submittedAt,

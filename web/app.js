@@ -385,7 +385,7 @@ SCREENS.farmers = async (el) => {
   const load = async () => {
     const r = await call(`/v1/farmers?limit=50${status.value ? `&status=${status.value}` : ''}${consentFilter.value ? `&consentStatus=${consentFilter.value}` : ''}${corrFilter.value ? '&pendingCorrection=true' : ''}`);
     box.replaceChildren(h('p', { class: 'help' }, `Showing ${r.data.length} of ${r.total}.`), r.data.length ? table(['Name', 'Phone', 'Area', 'Status', 'Consent', 'Evidence', ''], r.data.map((f) => [
-      h('span', {}, f.name, f.isSynthetic ? ' (test)' : '', f.pendingCorrection ? [h('br'), h('span', { class: 'badge warn' }, 'Correction waiting'), h('small', { class: 'help' }, ` ${[f.pendingCorrection.name && `name: ${f.pendingCorrection.name}`, f.pendingCorrection.state && `state: ${f.pendingCorrection.state}`, f.pendingCorrection.lga && `LGA: ${f.pendingCorrection.lga}`].filter(Boolean).join(', ')}`)] : null),
+      h('span', {}, f.name, f.isSynthetic ? ' (test)' : '', f.phoneCheck === 'on_screen' ? [h('br'), h('span', { class: 'badge warn' }, 'Phone not confirmed')] : null, f.pendingCorrection ? [h('br'), h('span', { class: 'badge warn' }, 'Correction waiting'), h('small', { class: 'help' }, ` ${[f.pendingCorrection.name && `name: ${f.pendingCorrection.name}`, f.pendingCorrection.state && `state: ${f.pendingCorrection.state}`, f.pendingCorrection.lga && `LGA: ${f.pendingCorrection.lga}`].filter(Boolean).join(', ')}`)] : null),
       h('span', {}, f.phone || (f.contactVia ? `Contact: ${f.contactVia.name || f.contactVia.type.replaceAll('_', ' ')}${f.contactVia.phone ? ` ${f.contactVia.phone}` : ''}` : 'No phone'), f.sharedPhone ? [' ', h('span', { class: 'badge warn' }, 'Shared phone')] : null),
       [f.community, f.lga, f.state].filter(Boolean).join(', '), STATUS[f.status] || f.status,
       f.consentStatus === 'withdrawn' ? h('span', { class: 'badge off' }, 'Withdrawn') : f.consentStatus === 'needs_reconsent' ? h('span', { class: 'badge warn' }, 'Needs re-consent') : 'OK',
@@ -933,16 +933,17 @@ async function farmerSignup() {
     const send = h('button', { type: 'submit', class: 'primary' }, 'Send me a code');
     if (TURNSTILE_KEY) loadTurnstile().then((t) => { widgetId = t.render(cap, { sitekey: TURNSTILE_KEY, callback: (tok) => { state.token = tok; } }); }).catch(() => out.replaceChildren(note('The security check could not load. Check your connection and refresh.')));
     step(1, h('h3', {}, 'Step 1 of 3: your phone number'),
-      h('p', { class: 'help' }, 'We send a 6-digit code by text message to make sure the number is yours. Normal text rates may apply.'),
+      h('p', { class: 'help' }, 'You will get a 6-digit code to continue. If it is sent by text message, normal text rates may apply.'),
       h('form', {
         novalidate: true,
         onsubmit: async (e) => {
           e.preventDefault(); out.replaceChildren(); send.disabled = true;
-          state.phone = phone.value.trim();
+          state.phone = phone.value.trim(); state.screen = null;
           try {
             if (!state.phone) throw new ApiError(400, 'VALIDATION_ERROR', 'Enter your phone number.');
             if (TURNSTILE_KEY && !state.token) throw new ApiError(400, 'CAPTCHA_FAILED', 'Please complete the security check first.');
-            await api('/v1/public/otp/request', { method: 'POST', body: { phone: state.phone, purpose: 'register', captchaToken: state.token } });
+            const sent = await api('/v1/public/otp/request', { method: 'POST', body: { phone: state.phone, purpose: 'register', captchaToken: state.token } });
+            state.screen = sent?.onScreen ? { code: sent.screenCode || null } : null;
             stepCode();
           } catch (err) { out.replaceChildren(friendly(err)); if (widgetId !== null) { window.turnstile?.reset(widgetId); state.token = ''; } send.disabled = false; }
         },
@@ -954,8 +955,12 @@ async function farmerSignup() {
     const code = h('input', { id: 'fs-code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, pattern: '[0-9]{6}', placeholder: '6-digit code' });
     const out = h('div', { 'aria-live': 'polite' });
     const go = h('button', { type: 'submit', class: 'primary' }, 'Check code');
+    // Until text messages are switched on, the code is shown here instead of being texted.
+    const shown = !state.screen ? null : state.screen.code
+      ? [h('p', {}, 'Your code is:'), h('p', { class: 'screen-code', 'aria-label': `Your code is ${state.screen.code.split('').join(' ')}` }, state.screen.code), h('p', { class: 'help' }, 'Type this code in the box below, then press Check code.')]
+      : [note('A code was just made for this number. Wait about 30 seconds, then press "send a new code" below to see a new one.', 'info')];
     step(2, h('h3', {}, 'Step 2 of 3: enter the code'),
-      h('p', { class: 'help' }, `If ${state.phone} is a valid number, a code is on its way. It can take a minute.`),
+      ...(shown || [h('p', { class: 'help' }, `If ${state.phone} is a valid number, a code is on its way. It can take a minute.`)]),
       h('form', {
         novalidate: true,
         onsubmit: async (e) => {
@@ -965,7 +970,7 @@ async function farmerSignup() {
             state.proof = r.phoneProof; stepDetails();
           } catch (err) { out.replaceChildren(fail(err)); go.disabled = false; }
         },
-      }, field('Code from the text message', code), h('div', { class: 'btns' }, go, h('button', { type: 'button', class: 'secondary', onclick: () => { state.token = ''; stepPhone(); } }, 'Use a different number or send a new code'))), out);
+      }, field(state.screen ? 'Type the code shown above' : 'Code from the text message', code), h('div', { class: 'btns' }, go, h('button', { type: 'button', class: 'secondary', onclick: () => { state.token = ''; stepPhone(); } }, 'Use a different number or send a new code'))), out);
     code.focus();
   }
 

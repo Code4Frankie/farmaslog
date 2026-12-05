@@ -1,5 +1,12 @@
 # Changelog
 
+## Code shown on the page (OTP screen mode)
+- `OTP_MODE=screen`: for when no SMS provider is ready. Farmer self-registration gets a random 6-digit code, different each time, shown on the page instead of texted. In production it also needs `ALLOW_SCREEN_OTP=true`.
+- It proves nothing about who owns the phone, so those farmers are real records marked `phoneCheck: on_screen` (staff list shows "Phone not confirmed"; the export has a `phone_check` column) for staff to confirm at review or on a visit. Codes still expire, tries are limited, one use, and the same send limits apply.
+- "Your record" (purpose `access`) never uses it: it still needs a real text message, so nobody can open another farmer's record by typing their number.
+- `/health` shows `otpMode: screen`; a warning is logged at start-up; audit entries for codes carry `mode: screen`.
+- Tests: `tests/integration/otp-screen-mode.test.js`.
+
 ## Code step wording restored
 - The farmer code step has its original wording again ("Check code"). The "Test mode" hint is not shown on the form.
 

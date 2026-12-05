@@ -54,6 +54,8 @@ const farmerSchema = new Schema(
     source: { type: String, enum: FARMER_SOURCE, default: 'field_agent' },
     status: { type: String, enum: FARMER_STATUS, default: 'pending_review' },
     isSynthetic: { type: Boolean, default: false },
+    // How the phone number was checked at self-registration: a text message, a code shown on the page (not proof of ownership), or test mode. Empty for agent registrations.
+    phoneCheck: { type: String, enum: ['sms', 'on_screen', 'test'], default: undefined },
     // Where the record came from. sourceRef makes imports idempotent (e.g. 'webform:FB-BE-20261020-101010-AB12CD').
     sourceRef: { type: String, default: undefined },
     sourceChannel: { type: String, enum: ['web_form', 'field_app', 'manual', 'csv_import'] },

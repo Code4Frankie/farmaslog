@@ -125,6 +125,7 @@ body.in-app .sample { display: none; }
 .card h2 { font-size: 1.6rem; color: var(--paddy-dark); }
 .sub { margin: .4rem 0 1.25rem; color: var(--muted); font-size: .95rem; }
 .hint { margin: 0 0 1rem; padding: .5rem .75rem; background: var(--butter); border-left: 4px solid var(--amber); font-size: .95rem; }
+.screen-code { font-size: 2.2rem; font-weight: 800; letter-spacing: .35em; margin: .25rem 0 .5rem; padding: .5rem 1rem; background: #fff; border: 2px dashed var(--brand, #1f5d3a); border-radius: .5rem; display: inline-block; font-variant-numeric: tabular-nums; }
 .help { margin: .25rem 0 0; color: var(--muted); font-size: .9rem; }
 
 form label { display: block; margin: 1rem 0 .3rem; font-weight: 600; }
