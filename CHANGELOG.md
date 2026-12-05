@@ -1,7 +1,7 @@
 # Changelog
 
-## Clearer code step
-- Registration and Your record: step 2 now says "Type the 6-digit code" and tells the farmer a code was sent by text to their number and where to type it; the button is "Continue" (was "Check code"). The "Test mode" hint is no longer shown on the form (the API still reports `testMode`).
+## Code step wording restored
+- The farmer code step has its original wording again ("Check code"). The "Test mode" hint is not shown on the form.
 
 ## Export and confirming test records
 - **Export CSV** button on the Farmers screen (data manager and super admin): downloads farmers with their farm, respecting the Status and Consent filters. `GET /v1/farmers/export.csv`, up to 50,000 rows. There is no test-data filter: test records are included and marked in the `test_record` column. Review notes, programme names and agent ids are left out; cells that look like spreadsheet formulas are quoted. Audit `farmers.exported` keeps filters and row count only.

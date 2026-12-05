@@ -933,7 +933,7 @@ async function farmerSignup() {
     const send = h('button', { type: 'submit', class: 'primary' }, 'Send me a code');
     if (TURNSTILE_KEY) loadTurnstile().then((t) => { widgetId = t.render(cap, { sitekey: TURNSTILE_KEY, callback: (tok) => { state.token = tok; } }); }).catch(() => out.replaceChildren(note('The security check could not load. Check your connection and refresh.')));
     step(1, h('h3', {}, 'Step 1 of 3: your phone number'),
-      h('p', { class: 'help' }, 'We will send a 6-digit code by text message to this number. On the next step you type that code to show the number is yours. Normal text rates may apply.'),
+      h('p', { class: 'help' }, 'We send a 6-digit code by text message to make sure the number is yours. Normal text rates may apply.'),
       h('form', {
         novalidate: true,
         onsubmit: async (e) => {
@@ -953,10 +953,9 @@ async function farmerSignup() {
   function stepCode() {
     const code = h('input', { id: 'fs-code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, pattern: '[0-9]{6}', placeholder: '6-digit code' });
     const out = h('div', { 'aria-live': 'polite' });
-    const go = h('button', { type: 'submit', class: 'primary' }, 'Continue');
-    step(2, h('h3', {}, 'Step 2 of 3: type the 6-digit code'),
-      h('p', {}, `We sent a 6-digit code by text message to ${state.phone}. Type that code in the box below, then press Continue.`),
-      h('p', { class: 'help' }, 'It can take a minute to arrive. The code is not your password: it only shows that the number is yours.'),
+    const go = h('button', { type: 'submit', class: 'primary' }, 'Check code');
+    step(2, h('h3', {}, 'Step 2 of 3: enter the code'),
+      h('p', { class: 'help' }, `If ${state.phone} is a valid number, a code is on its way. It can take a minute.`),
       h('form', {
         novalidate: true,
         onsubmit: async (e) => {
@@ -966,7 +965,7 @@ async function farmerSignup() {
             state.proof = r.phoneProof; stepDetails();
           } catch (err) { out.replaceChildren(fail(err)); go.disabled = false; }
         },
-      }, field('6-digit code from the text message', code), h('div', { class: 'btns' }, go, h('button', { type: 'button', class: 'secondary', onclick: () => { state.token = ''; stepPhone(); } }, 'Wrong number, or no code? Start again'))), out);
+      }, field('Code from the text message', code), h('div', { class: 'btns' }, go, h('button', { type: 'button', class: 'secondary', onclick: () => { state.token = ''; stepPhone(); } }, 'Use a different number or send a new code'))), out);
     code.focus();
   }
 
@@ -1063,17 +1062,16 @@ async function farmerAccess() {
 
   function stepCode() {
     const code = h('input', { id: 'ma-code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, pattern: '[0-9]{6}', placeholder: '6-digit code' });
-    const out = h('div', { 'aria-live': 'polite' }); const go = h('button', { type: 'submit', class: 'primary' }, 'Continue');
-    root.replaceChildren(h('h3', {}, 'Type the 6-digit code'),
-      h('p', {}, `We sent a 6-digit code by text message to ${state.phone}. Type that code in the box below, then press Continue.`),
-      h('p', { class: 'help' }, 'It can take a minute to arrive.'),
+    const out = h('div', { 'aria-live': 'polite' }); const go = h('button', { type: 'submit', class: 'primary' }, 'Check code');
+    root.replaceChildren(h('h3', {}, 'Enter the code'),
+      h('p', { class: 'help' }, `If ${state.phone} is a valid number, a code is on its way. It can take a minute.`),
       h('form', { novalidate: true, onsubmit: async (e) => {
         e.preventDefault(); out.replaceChildren(); go.disabled = true;
         try {
           state.proof = (await api('/v1/public/otp/verify', { method: 'POST', body: { phone: state.phone, purpose: 'access', code: code.value.trim() } })).phoneProof;
           await stepRecords();
         } catch (err) { out.replaceChildren(fail(err)); go.disabled = false; }
-      } }, field('6-digit code from the text message', code), h('div', { class: 'btns' }, go, h('button', { type: 'button', class: 'secondary', onclick: stepPhone }, 'Wrong number, or no code? Start again'))), out);
+      } }, field('Code from the text message', code), h('div', { class: 'btns' }, go, h('button', { type: 'button', class: 'secondary', onclick: stepPhone }, 'Use a different number or send a new code'))), out);
     code.focus();
   }
 
