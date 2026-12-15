@@ -17,7 +17,7 @@ const resetCooldown = () => Otp.updateMany({}, { $set: { lastSentAt: new Date(Da
 
 beforeAll(async () => { testEnv = await startTestEnv(); app = testEnv.app; });
 afterAll(() => testEnv?.stop());
-beforeEach(async () => { outbox.length = 0; await Otp.deleteMany({}); await Farmer.deleteMany({}); env.otp.mode = 'screen'; });
+beforeEach(async () => { outbox.length = 0; await Otp.deleteMany({}); await Farmer.deleteMany({}); await AuditLog.deleteMany({}); env.otp.mode = 'screen'; });
 afterEach(() => { env.otp.mode = 'live'; });
 
 test('registration gets a random 6-digit code on the page and no text message goes out', async () => {

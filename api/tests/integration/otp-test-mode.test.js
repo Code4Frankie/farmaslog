@@ -16,7 +16,7 @@ const check = (code, phone = PHONE) => request(app).post('/v1/public/otp/verify'
 
 beforeAll(async () => { testEnv = await startTestEnv(); app = testEnv.app; });
 afterAll(() => testEnv?.stop());
-beforeEach(async () => { outbox.length = 0; await Otp.deleteMany({}); env.otp.mode = 'test'; env.otp.testCode = '123456'; });
+beforeEach(async () => { outbox.length = 0; await Otp.deleteMany({}); await AuditLog.deleteMany({}); env.otp.mode = 'test'; env.otp.testCode = '123456'; });
 afterEach(() => { env.otp.mode = 'live'; });
 
 test('sends no text message, and tells the form it is in test mode', async () => {
