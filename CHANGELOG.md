@@ -1,5 +1,10 @@
 # Changelog
 
+## CI fixes (v4.4)
+- The test database now comes from a MongoDB service started by CI (`TEST_MONGODB_URI`), instead of downloading one on every run, which timed out.
+- With a shared test server each test file uses its own database, so files can run in parallel.
+- Dependency audit: a critical MongoDB driver advisory is fixed by updating `mongoose`/`mongodb` (`npm audit fix`).
+
 ## Automatic checks and the access-control test
 - **CI** (`.github/workflows/ci.yml`) runs on every push and pull request: syntax check, the full API test suite, web checks (scripts parse, `web/` holds only static files, the web config builds), `npm audit` on production dependencies (high and critical fail), a secret scan (gitleaks) and CodeQL (public repositories only). Dependabot proposes dependency updates weekly.
 - **Access-control test** (`tests/integration/access-control-matrix.test.js`, also `npm run test:access`): every one of the 68 routes has a rule in one table. The test fails if a route is added without a rule, or a rule has no route. It calls every staff route with no sign-in (must be 401) and as every role that is not allowed (must be 403), calls the read-only routes as the allowed roles, and tries forged, unsigned, expired, disabled-user and temporary-password tokens, a raised role claim, partner keys on staff routes and staff tokens on the partner API.

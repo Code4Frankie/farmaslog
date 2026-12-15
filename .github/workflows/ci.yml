@@ -19,6 +19,14 @@ jobs:
     name: API tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # A real MongoDB for the tests: faster and more reliable than downloading one on every run.
+    services:
+      mongo:
+        image: mongo:7
+        ports: ['27017:27017']
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ping:1})'"
+          --health-interval 5s --health-timeout 5s --health-retries 12
     defaults:
       run:
         working-directory: api
@@ -36,6 +44,7 @@ jobs:
         run: npm test -- --ci
         env:
           NODE_ENV: test
+          TEST_MONGODB_URI: mongodb://127.0.0.1:27017/farmaslog_test
           JWT_SECRET: ci-only-jwt-secret-ci-only-jwt-secret-1234
           LOOKUP_HMAC_SECRET: ci-only-lookup-secret-ci-only-lookup-1234
 
