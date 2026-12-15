@@ -35,6 +35,14 @@ Farmers prove they control a phone number with a 6-digit code sent by text messa
 3. Leave `TERMII_CHANNEL=dnd`. The `generic` channel is cheaper but is blocked for numbers on Nigeria's Do-Not-Disturb list.
 4. Without `TERMII_API_KEY` the API answers `503 SMS_UNAVAILABLE` in production. Nothing is recorded and no code is sent.
 
+### Automatic checks (CI)
+Every push and pull request on GitHub runs the checks in `.github/workflows/ci.yml`: tests, web checks, dependency audit, secret scan and CodeQL (public repositories only). Look under the repository's Actions tab. A red check means do not deploy yet.
+- Turn on **branch protection** for `main` (Settings, Branches): require the checks `API tests`, `Web checks`, `Dependency audit` and `Secret scan` to pass before merging.
+- `Dependency audit` fails on a high or critical known vulnerability in production dependencies. Update the package (Dependabot opens a pull request), or if there is no fix yet, note the reason in `decisions.md` and ask for the check to be relaxed for that one package.
+- `Secret scan` fails if a key, token or password was committed. Rotate the secret first, then remove it.
+- **Adding a route:** the access-control test fails until the new route gets a line in the table at the top of `tests/integration/access-control-matrix.test.js` saying who may call it. This is on purpose.
+- Run the access test alone with `cd api && npm run test:access`.
+
 ### Exporting farmers and turning test records into real ones
 Farmers screen, **Export CSV** (data manager and super admin) downloads the farmers matching the filters as a spreadsheet. It holds personal details: keep it safe and delete it when done. Test records are included; the last column `test_record` says yes or no. After meeting a farmer, press **Confirm as real** on a test row to clear the test flag (agents can do this for farmers in their patch). Atlas can also export whole collections if you need every field.
 

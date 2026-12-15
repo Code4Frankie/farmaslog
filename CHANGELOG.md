@@ -1,5 +1,10 @@
 # Changelog
 
+## Automatic checks and the access-control test
+- **CI** (`.github/workflows/ci.yml`) runs on every push and pull request: syntax check, the full API test suite, web checks (scripts parse, `web/` holds only static files, the web config builds), `npm audit` on production dependencies (high and critical fail), a secret scan (gitleaks) and CodeQL (public repositories only). Dependabot proposes dependency updates weekly.
+- **Access-control test** (`tests/integration/access-control-matrix.test.js`, also `npm run test:access`): every one of the 68 routes has a rule in one table. The test fails if a route is added without a rule, or a rule has no route. It calls every staff route with no sign-in (must be 401) and as every role that is not allowed (must be 403), calls the read-only routes as the allowed roles, and tries forged, unsigned, expired, disabled-user and temporary-password tokens, a raised role claim, partner keys on staff routes and staff tokens on the partner API.
+- Docs: OPERATIONS.md "Automatic checks".
+
 ## Code shown on the page (OTP screen mode)
 - `OTP_MODE=screen`: for when no SMS provider is ready. Farmer self-registration gets a random 6-digit code, different each time, shown on the page instead of texted. In production it also needs `ALLOW_SCREEN_OTP=true`.
 - It proves nothing about who owns the phone, so those farmers are real records marked `phoneCheck: on_screen` (staff list shows "Phone not confirmed"; the export has a `phone_check` column) for staff to confirm at review or on a visit. Codes still expire, tries are limited, one use, and the same send limits apply.

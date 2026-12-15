@@ -10,6 +10,7 @@
     "seed": "node scripts/seed.js",
     "import": "node scripts/import-farmers.js",
     "postman": "node scripts/build-postman.js",
+    "test:access": "cross-env NODE_OPTIONS=--experimental-vm-modules jest tests/integration/access-control-matrix.test.js",
     "test:unit": "cross-env NODE_OPTIONS=--experimental-vm-modules jest tests/unit",
     "sample": "node scripts/make-sample-webform-csv.js",
     "import:webform": "node scripts/import-webform.js",

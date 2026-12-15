@@ -1,0 +1,102 @@
+name: CI
+
+# Runs on every push and pull request. Merge only when it is green.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: API tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - run: npm ci
+      - name: Syntax check every source file
+        run: find src scripts tests -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Run the tests
+        run: npm test -- --ci
+        env:
+          NODE_ENV: test
+          JWT_SECRET: ci-only-jwt-secret-ci-only-jwt-secret-1234
+          LOOKUP_HMAC_SECRET: ci-only-lookup-secret-ci-only-lookup-1234
+
+  web:
+    name: Web checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax check the web scripts
+        run: for f in web/*.js; do node --check "$f"; done
+      - name: web/ must hold only static files
+        # A stray api/ folder inside web/ makes Vercel count every file as a serverless function (the free plan stops at 12).
+        run: |
+          for d in api docs web node_modules; do
+            if [ -e "web/$d" ]; then echo "web/$d must not exist"; exit 1; fi
+          done
+      - name: Build the web config
+        working-directory: web
+        run: FARMASLOG_API_URL=https://example.invalid node build-config.js && test -f dist/index.html
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Known vulnerabilities in production dependencies (high and above fail the build)
+        working-directory: api
+        run: npm audit --omit=dev --audit-level=high
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  codeql:
+    name: CodeQL
+    # Free for public repositories. A private repository needs GitHub Advanced Security, so the job is skipped there.
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+      - uses: github/codeql-action/analyze@v3
