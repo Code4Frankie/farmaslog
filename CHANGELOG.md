@@ -1,6 +1,6 @@
 # Changelog
 
-## CI fixes (v4.4)
+## CI fixes (v4.4 to v4.6)
 - The test database now comes from a MongoDB service started by CI (`TEST_MONGODB_URI`), instead of downloading one on every run, which timed out.
 - With a shared test server each test file uses its own database, so files can run in parallel.
 - Dependency audit: a critical MongoDB driver advisory is fixed by updating `mongoose`/`mongodb` (`npm audit fix`).
